@@ -1,0 +1,237 @@
+<!-- map.html -->
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>Kakao Map</title>
+  <script type="text/javascript"
+    src="//dapi.kakao.com/v2/maps/sdk.js?appkey={{ kakao_maps_appkey }}&libraries=services"></script>
+  <style>
+    .info-container {
+      font-family: Arial, sans-serif;
+      max-width: 1200px;
+      margin: 0;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-box {
+      width: 25px;
+      height: 25px;
+      border-radius: 50%;
+      background-color: #FF6B6B;
+      box-sizing: border-box;
+      border: 2px solid #333;
+    }
+
+    .status-box.success {
+      background-color: #7FFF00;
+      /* Changed to Chartreuse - a lighter, more vibrant green */
+    }
+
+    .status-box.fail {
+      background-color: #F44336;
+    }
+
+    .search-container {
+      display: flex;
+      align-items: center;
+      height: 40px;
+    }
+
+    .search-input {
+      padding: 8px;
+      border: 1px solid #666;
+      border-radius: 4px;
+      font-size: 14px;
+      width: 200px;
+      height: 40px;
+      box-sizing: border-box;
+      transition: border-color 0.2s;
+    }
+
+    .search-input.success {
+      border-color: #FF0000;
+      border-width: 2px;
+      padding: 7px;
+    }
+
+    .search-button {
+      height: 40px;
+      width: 40px;
+      background: #000;
+      border: none;
+      border-radius: 4px;
+      margin-left: 5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .search-icon {
+      width: 20px;
+      height: 20px;
+      filter: invert(1);
+    }
+
+    .korean-address {
+      display: none;
+      color: black;
+      font-size: 14px;
+      border: 1px solid #666;
+      padding: 8px;
+      border-radius: 4px;
+      width: 300px;
+      height: 40px;
+      box-sizing: border-box;
+      align-items: center;
+      transition: border-color 0.2s;
+    }
+
+    .korean-address.success {
+      border-color: #FF0000;
+      border-width: 2px;
+      padding: 7px;
+    }
+
+    #map {
+      width: 1000px;
+      height: 570px;
+      outline: 1px solid black;
+    }
+
+    .content-wrapper {
+      display: flex;
+      gap: 10px;
+      max-width: 1200px;
+      margin: 0;
+      padding: 10px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="info-container">
+    <div class="status-box" id="status-box"></div>
+    <div class="search-container">
+      <input type="text" class="search-input" placeholder="Enter address...">
+      <button class="search-button">
+        <img
+          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z'/%3E%3C/svg%3E"
+          class="search-icon">
+      </button>
+    </div>
+  </div>
+  <div class="content-wrapper">
+    <div id="map"></div>
+  </div>
+  <script>
+    var container = document.getElementById('map');
+    var options = {
+      center: new window.kakao.maps.LatLng(37.5665, 126.9780),
+      level: 3, // Changed level to 1 for a more zoomed-in view
+      draggable: false,
+      scrollwheel: false,
+      disableDoubleClick: true,
+      disableDoubleClickZoom: true
+    };
+    var map = new window.kakao.maps.Map(container, options);
+
+    // Disable zoom controls
+    map.setZoomable(false);
+
+    // Initialize geocoder
+    var geocoder = new kakao.maps.services.Geocoder();
+
+    // Keep track of existing circle
+    let currentCircle = null;
+
+    // Function to draw circle on map
+    function drawCircle(lat, lng) {
+      // Remove existing circle if it exists
+      if (currentCircle) {
+        currentCircle.setMap(null);
+      }
+
+      var circle = new window.kakao.maps.Circle({
+        center: new window.kakao.maps.LatLng(lat, lng),
+        radius: 175, // Fixed radius of 175 meters
+        strokeWeight: 2,
+        strokeColor: "#1833e5",
+        strokeOpacity: 0.6,
+        fillColor: "#1833e5",
+        fillOpacity: 0.08
+      });
+      circle.setMap(map);
+
+      // Store the current circle
+      currentCircle = circle;
+
+      // Set map center to the found coordinates
+      var moveLatLng = new kakao.maps.LatLng(lat, lng);
+      map.setCenter(moveLatLng);
+
+      return circle;
+    }
+
+    // Function to update status icon
+    function updateStatus(status) {
+      const statusBox = document.getElementById('status-box');
+      const searchInput = document.querySelector('.search-input');
+
+      statusBox.classList.remove('success', 'fail');
+      switch (status) {
+        case 'success':
+          statusBox.classList.add('success');
+          searchInput.classList.add('success');
+          break;
+        case 'fail':
+          statusBox.classList.add('fail');
+          searchInput.classList.remove('success');
+          break;
+        default:
+          searchInput.classList.remove('success');
+      }
+    }
+
+    // Fetch address geolocation info
+    document.querySelector('.search-button').addEventListener('click', function () {
+      const targetAddress = document.querySelector('.search-input').value;
+      console.log('Searching for address:', targetAddress);
+      updateStatus('neutral');
+
+      geocoder.addressSearch(targetAddress, function (result, status) {
+        console.log('Geocoder result status:', status);
+        console.log('Geocoder result:', result);
+        if (status === kakao.maps.services.Status.OK) {
+          const firstResult = result[0];
+          const lat = firstResult.y; // Latitude
+          const lng = firstResult.x; // Longitude
+          console.log('Found coordinates:', { lat, lng });
+
+          // Draw circle
+          const circle = drawCircle(lat, lng);
+
+          var listener = kakao.maps.event.addListener(map, 'tilesloaded', function () {
+            kakao.maps.event.removeListener(map, 'tilesloaded', listener);
+            updateStatus('success');
+          });
+        } else {
+          updateStatus('fail');
+        }
+      });
+    });
+
+    document.querySelector('.search-input').addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        document.querySelector('.search-button').click();
+      }
+    });
+  </script>
+</body>
+
+</html>
